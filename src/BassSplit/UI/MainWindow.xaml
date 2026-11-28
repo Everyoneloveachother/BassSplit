@@ -1,0 +1,464 @@
+<Window x:Class="BassSplit.UI.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:BassSplit.UI"
+        Title="BassSplit" Width="452" Height="632"
+        ResizeMode="CanMinimize" WindowStyle="None" AllowsTransparency="True" ShowInTaskbar="True"
+        Background="Transparent" Foreground="{DynamicResource Text}"
+        FontFamily="{StaticResource UiFont}" FontSize="13"
+        UseLayoutRounding="True" SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType">
+
+  <Window.Resources>
+    <DataTemplate x:Key="DeviceTemplate">
+      <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+        <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Text}" TextTrimming="CharacterEllipsis" />
+        <TextBlock x:Name="Sub" Grid.Column="1" Text="{Binding Subtitle}" Foreground="{DynamicResource TextMuted}" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" />
+      </Grid>
+      <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding Missing}" Value="True">
+          <Setter TargetName="Sub" Property="Foreground" Value="{DynamicResource Warning}" />
+        </DataTrigger>
+      </DataTemplate.Triggers>
+    </DataTemplate>
+  </Window.Resources>
+
+  <!-- The window is a fixed, see-through canvas as tall as the tallest page. The visible panel sits at its
+       bottom and grows upward, so page changes animate inside the canvas instead of resizing a layered window
+       (which flickers), and the panel's bottom edge stays put above the tray. See-through pixels pass clicks
+       through. 16 px of margin holds the soft shadow. -->
+  <Grid x:Name="Outer" Margin="16" VerticalAlignment="Bottom">
+  <Border x:Name="ShadowCaster" CornerRadius="11" Background="{DynamicResource Bg}">
+    <Border.Effect>
+      <DropShadowEffect x:Name="WindowShadow" BlurRadius="24" ShadowDepth="5" Direction="270" Opacity="0.5" Color="Black" />
+    </Border.Effect>
+  </Border>
+  <Border x:Name="Frame" CornerRadius="11" Background="{DynamicResource Bg}" BorderBrush="{DynamicResource StrokeStrong}" BorderThickness="1">
+    <Grid x:Name="Root">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="40" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+
+      <!-- Title bar (drag handle) -->
+      <Grid x:Name="TitleBar" Grid.Row="0" Background="Transparent">
+        <StackPanel x:Name="TitleMain" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0" IsHitTestVisible="False">
+          <Canvas Width="14" Height="14" VerticalAlignment="Center" SnapsToDevicePixels="True">
+            <Rectangle Canvas.Left="0" Canvas.Top="0" Width="3.5" Height="14" RadiusX="1.2" RadiusY="1.2" Fill="{DynamicResource Accent}" />
+            <Rectangle Canvas.Left="5.25" Canvas.Top="5" Width="3.5" Height="9" RadiusX="1.2" RadiusY="1.2" Fill="{DynamicResource Accent}" Opacity="0.75" />
+            <Rectangle Canvas.Left="10.5" Canvas.Top="9" Width="3.5" Height="5" RadiusX="1.2" RadiusY="1.2" Fill="{DynamicResource Accent}" Opacity="0.5" />
+          </Canvas>
+          <TextBlock Text="BassSplit" Margin="10,0,0,0" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource Text}" />
+        </StackPanel>
+        <StackPanel x:Name="TitleSub" Orientation="Horizontal" HorizontalAlignment="Left" Visibility="Collapsed">
+          <Button x:Name="BackButton" Style="{StaticResource CaptionButton}" Content="&#xE72B;" FontSize="12" ToolTip="Back (Esc)" />
+          <TextBlock x:Name="PageTitle" Margin="4,0,0,1" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource Text}" IsHitTestVisible="False" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+          <Button x:Name="SettingsButton" Style="{StaticResource CaptionButton}" Content="&#xE713;" FontSize="14" ToolTip="Settings" />
+          <Button x:Name="CloseButton" Style="{StaticResource CloseButton}" Content="&#xE8BB;" ToolTip="Hide to tray (Esc)" />
+        </StackPanel>
+      </Grid>
+
+      <ui:Reveal x:Name="PagesReveal" Grid.Row="1">
+      <Grid x:Name="Pages">
+
+        <!-- ===== The panel: what gets used every day ===== -->
+        <StackPanel x:Name="PageMain" VerticalAlignment="Top" Margin="20,2,20,18">
+          <!-- Status line -->
+          <DockPanel Height="26">
+            <Button x:Name="LatencyButton" DockPanel.Dock="Right" Style="{StaticResource QuietButton}" Margin="8,0,-7,0" VerticalAlignment="Center" Visibility="Collapsed"
+                    ToolTip="Speaker path: how far the speakers trail your headphones in software (crossover excluded). Click for diagnostics.">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock x:Name="LatencyValue" Text="–" FontSize="13.5" FontWeight="SemiBold" />
+                <TextBlock Text="ms" Margin="4,0,0,0" FontSize="12" VerticalAlignment="Bottom" Foreground="{DynamicResource TextMuted}" />
+              </StackPanel>
+            </Button>
+            <Grid DockPanel.Dock="Left" Width="10" Height="10" VerticalAlignment="Center" Margin="1,1,9,0">
+              <Ellipse x:Name="StatusHalo" Width="10" Height="10" Opacity="0.3" RenderTransformOrigin="0.5,0.5">
+                <Ellipse.RenderTransform><ScaleTransform x:Name="HaloScale" /></Ellipse.RenderTransform>
+              </Ellipse>
+              <Ellipse x:Name="StatusDot" Width="8" Height="8" />
+            </Grid>
+            <TextBlock x:Name="StatusTitle" DockPanel.Dock="Left" Text="Starting" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <Border x:Name="LimitChip" DockPanel.Dock="Left" Margin="10,1,0,0" CornerRadius="4" Padding="6,1,6,2" Opacity="0" Visibility="Collapsed"
+                    Background="{DynamicResource WarningSoft}" VerticalAlignment="Center" ToolTip="The limiter is holding peaks at -1 dBFS. Lower the speaker volume for clean headroom.">
+              <TextBlock Text="LIMITING" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource Warning}" />
+            </Border>
+            <TextBlock x:Name="StatusDetail" Text=" " Margin="10,2,0,0" FontSize="12.5" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis" />
+          </DockPanel>
+
+          <Border x:Name="ModeHost" Margin="0,14,0,0" />
+
+          <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+            <StackPanel>
+              <!-- Volume, with the output level right under the slider -->
+              <Grid Margin="10,12,16,13">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="42" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                <Button x:Name="MuteButton" Style="{StaticResource IconButton}" VerticalAlignment="Top" Margin="0,-3,0,0" Content="&#xE767;" ToolTip="Mute speakers" />
+                <StackPanel Grid.Column="1">
+                  <Grid ToolTip="On top of your headphone volume. Double-click the slider to return to 0 dB." Background="Transparent">
+                    <TextBlock Style="{StaticResource Text.Title}" Text="Speaker volume" />
+                    <TextBlock x:Name="GainValue" Style="{StaticResource Text.Value}" Text="0.0 dB" />
+                  </Grid>
+                  <Grid Margin="0,8,0,0">
+                    <!-- Mark at 0 dB. The thumb's centre travels from 10 px to width - 10 px (thumb is 20 wide);
+                         the columns split that span like the slider's range: 40 dB below zero, 12 above. -->
+                    <Grid Margin="10,0" IsHitTestVisible="False">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="40*" /><ColumnDefinition Width="12*" /></Grid.ColumnDefinitions>
+                      <Rectangle Width="2" Height="12" RadiusX="1" RadiusY="1" HorizontalAlignment="Right" Margin="0,0,-1,0"
+                                 VerticalAlignment="Center" Fill="{DynamicResource TextFaint}" />
+                    </Grid>
+                    <Slider x:Name="GainSlider" Minimum="-40" Maximum="12" TickFrequency="0.5" SmallChange="0.5" LargeChange="3" />
+                  </Grid>
+                  <Border x:Name="MeterHost" Margin="2,5,2,0" Background="Transparent" ToolTip="What the speakers are getting now (after volume and limiter)" />
+                </StackPanel>
+              </Grid>
+              <!-- Crossover: only acts in Bass only mode. It keeps its place in the other modes (dimmed, inert):
+                   the panel must not change size with the mode. -->
+              <StackPanel>
+                <Border Style="{StaticResource Rule}" />
+                <Grid x:Name="CrossoverHost" Background="Transparent">
+                  <Grid x:Name="CrossoverRow" Margin="10,12,16,13">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="42" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <Path Width="18" Height="16" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,1,10,0" Stretch="None"
+                          Data="M1,4.5 H8.5 C11.5,4.5 12.5,7 13.6,10.5 C14.2,12.5 15,14.5 17,15" Stroke="{DynamicResource TextMuted}" StrokeThickness="1.4"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                    <StackPanel Grid.Column="1">
+                      <Grid ToolTip="The speakers play everything below this." Background="Transparent">
+                        <TextBlock Style="{StaticResource Text.Title}" Text="Crossover" />
+                        <TextBlock x:Name="CrossoverValue" Style="{StaticResource Text.Value}" Text="100 Hz" />
+                      </Grid>
+                      <Slider x:Name="CrossoverSlider" Margin="0,8,0,0" Minimum="60" Maximum="200" TickFrequency="1" SmallChange="1" LargeChange="10" />
+                    </StackPanel>
+                  </Grid>
+                </Grid>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- Something needs attention (engine problem, wrong default device) -->
+          <Border x:Name="Notice" Margin="0,12,0,0" CornerRadius="8" Padding="12,10" Background="{DynamicResource WarningSoft}" Visibility="Collapsed">
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+              <TextBlock Style="{StaticResource Icon}" Text="&#xE7BA;" FontSize="14" Foreground="{DynamicResource Warning}" VerticalAlignment="Top" Margin="0,1,10,0" />
+              <TextBlock x:Name="NoticeText" Grid.Column="1" Style="{StaticResource Text.Caption}" Foreground="{DynamicResource Text}" />
+            </Grid>
+          </Border>
+
+          <!-- Discord relay, one line -->
+          <Grid x:Name="RelayLine" Margin="2,13,0,0" Visibility="Collapsed">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <Ellipse x:Name="RelayLineDot" Width="7" Height="7" VerticalAlignment="Top" Margin="0,6,9,0" />
+            <TextBlock x:Name="RelayLineText" Grid.Column="1" FontSize="12.5" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" />
+          </Grid>
+        </StackPanel>
+
+        <!-- ===== Settings: everything that is set once ===== -->
+        <ScrollViewer x:Name="PageSettings" Visibility="Collapsed" VerticalAlignment="Top" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled" Focusable="False">
+          <StackPanel Margin="20,6,14,18">
+            <TextBlock Style="{StaticResource Text.Section}" Text="Devices" />
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <Grid Margin="10,13,16,15">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="42" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                  <TextBlock Style="{StaticResource Icon}" Text="&#xE7F6;" VerticalAlignment="Top" Margin="0,1,10,0" />
+                  <StackPanel Grid.Column="1">
+                    <TextBlock Style="{StaticResource Text.Title}" Text="Headphones" Margin="0,0,0,8" ToolTip="Listened to through loopback. Never changed or delayed." />
+                    <ComboBox x:Name="SourceCombo" ItemTemplate="{StaticResource DeviceTemplate}" />
+                  </StackPanel>
+                </Grid>
+                <Border Style="{StaticResource Rule}" />
+                <Grid Margin="10,13,16,15">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="42" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                  <TextBlock Style="{StaticResource Icon}" Text="&#xE7F5;" VerticalAlignment="Top" Margin="0,1,10,0" />
+                  <StackPanel Grid.Column="1">
+                    <TextBlock Style="{StaticResource Text.Title}" Text="Speakers" Margin="0,0,0,8" ToolTip="Plays the filtered copy." />
+                    <ComboBox x:Name="OutputCombo" ItemTemplate="{StaticResource DeviceTemplate}" />
+                  </StackPanel>
+                </Grid>
+                <Border Style="{StaticResource Rule}" />
+                <Grid Margin="10,13,16,13">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="42" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                  <TextBlock Style="{StaticResource Icon}" Text="&#xE945;" VerticalAlignment="Center" Margin="0,0,10,0" />
+                  <CheckBox x:Name="ExclusiveToggle" Grid.Column="1">
+                    <StackPanel>
+                      <TextBlock Style="{StaticResource Text.Title}" Text="Exclusive output" />
+                      <TextBlock Style="{StaticResource Text.Caption}" Text="Lowest latency; other apps can't use the speakers." Margin="0,2,0,0" />
+                    </StackPanel>
+                  </CheckBox>
+                </Grid>
+              </StackPanel>
+            </Border>
+            <Border x:Name="DeviceWarning" Margin="0,12,0,0" CornerRadius="8" Padding="12,10" Background="{DynamicResource WarningSoft}" Visibility="Collapsed">
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource Icon}" Text="&#xE7BA;" FontSize="14" Foreground="{DynamicResource Warning}" VerticalAlignment="Top" Margin="0,1,10,0" />
+                <TextBlock x:Name="DeviceWarningText" Grid.Column="1" Style="{StaticResource Text.Caption}" Foreground="{DynamicResource Text}" />
+              </Grid>
+            </Border>
+
+            <TextBlock Style="{StaticResource Text.Section}" Text="Discord" Margin="4,20,0,8" />
+            <Border Style="{StaticResource Card}">
+              <Grid Margin="10,13,16,13">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="42" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource Icon}" Text="&#xE8BD;" VerticalAlignment="Top" Margin="0,2,10,0" />
+                <StackPanel Grid.Column="1">
+                  <CheckBox x:Name="DiscordToggle">
+                    <StackPanel>
+                      <TextBlock Style="{StaticResource Text.Title}" Text="Keep Discord off the speakers" />
+                      <TextBlock Style="{StaticResource Text.Caption}" Margin="0,2,0,0"
+                                 Text="Set Discord's Output Device to a device you can't hear; BassSplit plays it in your headphones only." />
+                    </StackPanel>
+                  </CheckBox>
+                  <Grid x:Name="RelayStatusRow" Margin="0,8,0,0" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <Ellipse x:Name="RelayDot" Width="7" Height="7" VerticalAlignment="Top" Margin="0,5,8,0" />
+                    <TextBlock x:Name="RelayStatusText" Grid.Column="1" FontSize="12" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" />
+                  </Grid>
+                </StackPanel>
+              </Grid>
+            </Border>
+
+            <TextBlock Style="{StaticResource Text.Section}" Text="Fine-tuning" Margin="4,20,0,8" />
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <Grid Margin="10,12,16,14">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="42" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                  <TextBlock Style="{StaticResource Icon}" Text="&#xE916;" VerticalAlignment="Top" Margin="0,1,10,0" />
+                  <StackPanel Grid.Column="1">
+                    <Grid>
+                      <TextBlock Style="{StaticResource Text.Title}" Text="Speaker delay" />
+                      <TextBlock x:Name="DelayValue" Style="{StaticResource Text.Value}" Text="0.0 ms" />
+                    </Grid>
+                    <Slider x:Name="DelaySlider" Margin="0,8,0,0" Minimum="0" Maximum="30" TickFrequency="0.5" SmallChange="0.5" LargeChange="2" />
+                    <TextBlock x:Name="DelayNote" Style="{StaticResource Text.Caption}" Margin="0,6,0,0" Text=" " />
+                  </StackPanel>
+                </Grid>
+                <Border Style="{StaticResource Rule}" />
+                <Grid Margin="10,13,16,13">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="42" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                  <Path Width="18" Height="16" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,10,0" Stretch="None"
+                        Data="M1.5,2.5 C5,2.5 6.5,8 10,8 M1.5,13.5 C5,13.5 6.5,8 10,8 H16.5" Stroke="{DynamicResource TextMuted}" StrokeThickness="1.4"
+                        StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                  <CheckBox x:Name="MonoToggle" Grid.Column="1">
+                    <StackPanel>
+                      <TextBlock Style="{StaticResource Text.Title}" Text="Mono bass" />
+                      <TextBlock Style="{StaticResource Text.Caption}" Text="Sum left and right in Bass only mode" Margin="0,2,0,0" />
+                    </StackPanel>
+                  </CheckBox>
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <TextBlock Style="{StaticResource Text.Section}" Text="App" Margin="4,20,0,8" />
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <Grid Margin="10,13,16,13">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="42" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                  <TextBlock Style="{StaticResource Icon}" Text="&#xE7E8;" Margin="0,0,10,0" />
+                  <CheckBox x:Name="StartupToggle" Grid.Column="1">
+                    <StackPanel>
+                      <TextBlock Style="{StaticResource Text.Title}" Text="Start with Windows" />
+                      <TextBlock Style="{StaticResource Text.Caption}" Text="Starts quietly in the tray when you sign in" Margin="0,2,0,0" />
+                    </StackPanel>
+                  </CheckBox>
+                </Grid>
+                <Border Style="{StaticResource Rule}" />
+                <Grid Margin="10,13,16,13">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="42" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                  <TextBlock Style="{StaticResource Icon}" Text="&#xE765;" Margin="0,0,10,0" />
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource Text.Title}" Text="Mode shortcut" />
+                    <TextBlock x:Name="HotkeyNote" Style="{StaticResource Text.Caption}" Text="Cycles Bass, Full range, Off" Margin="0,2,0,0" />
+                  </StackPanel>
+                  <Border x:Name="HotkeyBox" Grid.Column="2" VerticalAlignment="Center" MinWidth="120" Height="34" CornerRadius="7" Padding="6,0" Margin="10,0,0,0"
+                          Background="{DynamicResource SurfaceAlt}" BorderBrush="{DynamicResource StrokeStrong}" BorderThickness="1"
+                          Focusable="True" Cursor="Hand" FocusVisualStyle="{x:Null}" ToolTip="Click, then press a new shortcut. Backspace clears it.">
+                    <StackPanel x:Name="HotkeyKeys" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                </Grid>
+                <Border Style="{StaticResource Rule}" />
+                <Grid Margin="10,13,16,13">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="42" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                  <TextBlock Style="{StaticResource Icon}" Text="&#xE790;" Margin="0,0,10,0" />
+                  <TextBlock Grid.Column="1" Style="{StaticResource Text.Title}" Text="Appearance" VerticalAlignment="Center" />
+                  <Border x:Name="ThemeHost" Grid.Column="2" Width="186" VerticalAlignment="Center" />
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <Button x:Name="RoomButton" Style="{StaticResource RowButton}" Margin="0,12,0,0">
+              <Grid Margin="10,13,16,13">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="42" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <Path Width="18" Height="16" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,1,10,0" Stretch="None"
+                      Data="M1,10 C3.5,10 4,3 6.5,3 C9,3 9,12 11.5,12 C13.5,12 14,8 17,8" Stroke="{DynamicResource TextMuted}" StrokeThickness="1.4"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                <StackPanel Grid.Column="1">
+                  <TextBlock Style="{StaticResource Text.Title}" Text="Room correction" />
+                  <TextBlock x:Name="RoomButtonNote" Style="{StaticResource Text.Caption}" Text="Measure your room, tame boomy bass" Margin="0,2,0,0" />
+                </StackPanel>
+                <TextBlock Grid.Column="2" Style="{StaticResource Icon}" Text="&#xE76C;" FontSize="11" />
+              </Grid>
+            </Button>
+            <Button x:Name="DiagnosticsButton" Style="{StaticResource RowButton}" Margin="0,8,0,0">
+              <Grid Margin="10,13,16,13">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="42" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource Icon}" Text="&#xE9D9;" Margin="0,0,10,0" />
+                <StackPanel Grid.Column="1">
+                  <TextBlock Style="{StaticResource Text.Title}" Text="Diagnostics" />
+                  <TextBlock Style="{StaticResource Text.Caption}" Text="Latency, dropouts, copy a report" Margin="0,2,0,0" />
+                </StackPanel>
+                <TextBlock Grid.Column="2" Style="{StaticResource Icon}" Text="&#xE76C;" FontSize="11" />
+              </Grid>
+            </Button>
+            <TextBlock x:Name="VersionText" Margin="4,14,0,0" FontSize="11.5" Foreground="{DynamicResource TextFaint}" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+        </ScrollViewer>
+
+        <!-- ===== Diagnostics ===== -->
+        <StackPanel x:Name="PageDiagnostics" Visibility="Collapsed" VerticalAlignment="Top" Margin="20,6,20,18">
+          <Border Style="{StaticResource Card}" Padding="16,12,16,12">
+            <StackPanel>
+              <Grid>
+                <TextBlock Style="{StaticResource Text.Title}" Text="Latency, last minute" />
+                <TextBlock x:Name="SparkRange" HorizontalAlignment="Right" FontSize="12" Foreground="{DynamicResource TextMuted}" />
+              </Grid>
+              <Border x:Name="SparkHost" Height="48" Margin="0,10,0,0" />
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Card}" Margin="0,12,0,0" Padding="16,6,16,6">
+            <Grid x:Name="StatsGrid">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            </Grid>
+          </Border>
+          <Grid Margin="0,12,0,0">
+            <TextBlock x:Name="CopyNote" VerticalAlignment="Center" Margin="4,0,0,0" FontSize="12" Foreground="{DynamicResource TextMuted}" Opacity="0" Text="Copied to clipboard" />
+            <Button x:Name="CopyButton" Style="{StaticResource SubtleButton}" HorizontalAlignment="Right" ToolTip="The full report: every counter, the settings and the event log.">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE8C8;" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <TextBlock Text="Copy diagnostics" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </Grid>
+        </StackPanel>
+
+        <!-- ===== Room correction ===== -->
+        <ScrollViewer x:Name="PageRoom" Visibility="Collapsed" VerticalAlignment="Top" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled" Focusable="False">
+          <StackPanel Margin="20,6,14,18">
+            <Border Style="{StaticResource Card}" Padding="12,12,14,8">
+              <StackPanel>
+                <Grid Margin="2,0,0,0">
+                  <TextBlock Style="{StaticResource Text.Title}" Text="Bass at your seat" />
+                  <TextBlock x:Name="RoomGraphNote" HorizontalAlignment="Right" FontSize="12" Foreground="{DynamicResource TextMuted}" />
+                </Grid>
+                <Border x:Name="RoomGraphHost" Height="158" Margin="0,8,0,0" />
+                <StackPanel Orientation="Horizontal" Margin="30,4,0,0">
+                  <Rectangle Width="14" Height="2" RadiusX="1" RadiusY="1" Fill="{DynamicResource TextFaint}" VerticalAlignment="Center" />
+                  <TextBlock Text="Measured" Margin="6,0,14,0" FontSize="11.5" Foreground="{DynamicResource TextMuted}" />
+                  <Rectangle Width="14" Height="2" RadiusX="1" RadiusY="1" Fill="{DynamicResource Accent}" VerticalAlignment="Center" />
+                  <TextBlock Text="With correction" Margin="6,0,14,0" FontSize="11.5" Foreground="{DynamicResource TextMuted}" />
+                  <Rectangle Width="14" Height="1" Fill="{DynamicResource TextMuted}" VerticalAlignment="Center" />
+                  <TextBlock Text="Target" Margin="6,0,0,0" FontSize="11.5" Foreground="{DynamicResource TextMuted}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+              <StackPanel>
+                <Grid Margin="10,13,16,13">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="42" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                  <Path Width="18" Height="16" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,1,10,0" Stretch="None"
+                        Data="M1,10 C3.5,10 4,3 6.5,3 C9,3 9,12 11.5,12 C13.5,12 14,8 17,8" Stroke="{DynamicResource TextMuted}" StrokeThickness="1.4"
+                        StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                  <CheckBox x:Name="RoomEqToggle" Grid.Column="1">
+                    <StackPanel>
+                      <TextBlock Style="{StaticResource Text.Title}" Text="Room correction" />
+                      <TextBlock x:Name="RoomEqNote" Style="{StaticResource Text.Caption}" Text="Cuts the bass peaks your room adds. Speakers only." Margin="0,2,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </CheckBox>
+                </Grid>
+                <Border Style="{StaticResource Rule}" />
+                <StackPanel Margin="10,12,16,14">
+                  <Grid Margin="42,0,0,0">
+                    <WrapPanel x:Name="BandChips" Orientation="Horizontal" VerticalAlignment="Center" />
+                  </Grid>
+                  <StackPanel x:Name="BandEditor" Margin="42,10,0,0">
+                    <Grid>
+                      <TextBlock Style="{StaticResource Text.Title}" Text="Frequency" />
+                      <TextBlock x:Name="BandHzValue" Style="{StaticResource Text.Value}" Text="50 Hz" />
+                    </Grid>
+                    <Slider x:Name="BandHzSlider" Margin="0,6,0,0" Minimum="0" Maximum="1" SmallChange="0.004" LargeChange="0.05" />
+                    <Grid Margin="0,10,0,0">
+                      <TextBlock Style="{StaticResource Text.Title}" Text="Cut" />
+                      <TextBlock x:Name="BandDbValue" Style="{StaticResource Text.Value}" Text="-6.0 dB" />
+                    </Grid>
+                    <Slider x:Name="BandDbSlider" Margin="0,6,0,0" Minimum="0" Maximum="15" TickFrequency="0.5" SmallChange="0.5" LargeChange="2" />
+                    <Grid Margin="0,10,0,0" ToolTip="Narrow for a single boomy note, wide for a broad hump.">
+                      <TextBlock Style="{StaticResource Text.Title}" Text="Width" />
+                      <TextBlock x:Name="BandQValue" Style="{StaticResource Text.Value}" Text="Q 4.0" />
+                    </Grid>
+                    <Slider x:Name="BandQSlider" Margin="0,6,0,0" Minimum="0" Maximum="1" SmallChange="0.01" LargeChange="0.1" />
+                    <Grid Margin="0,8,0,0">
+                      <TextBlock Text="Drag a dot on the graph, too." VerticalAlignment="Center" FontSize="11.5" Foreground="{DynamicResource TextFaint}" />
+                      <Button x:Name="BandRemove" Style="{StaticResource QuietButton}" HorizontalAlignment="Right" Margin="0,0,-7,0">
+                        <StackPanel Orientation="Horizontal">
+                          <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE74D;" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0" />
+                          <TextBlock Text="Remove" FontSize="12.5" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                    </Grid>
+                  </StackPanel>
+                  <TextBlock x:Name="NoBandsNote" Margin="42,8,0,0" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <TextBlock Style="{StaticResource Text.Section}" Text="Measure" Margin="4,20,0,8" />
+            <Border Style="{StaticResource Card}">
+              <StackPanel Margin="10,13,16,14">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="42" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                  <TextBlock Style="{StaticResource Icon}" Text="&#xE720;" VerticalAlignment="Top" Margin="0,1,10,0" />
+                  <StackPanel Grid.Column="1">
+                    <TextBlock Style="{StaticResource Text.Title}" Text="Microphone" Margin="0,0,0,8" />
+                    <ComboBox x:Name="MicCombo" ItemTemplate="{StaticResource DeviceTemplate}" />
+                    <TextBlock Style="{StaticResource Text.Caption}" Margin="0,8,0,0" TextWrapping="Wrap"
+                               Text="Put the mic where your head is when you listen, pointing up. Keep the room quiet. The speakers play a rising tone for 9 seconds; your headphones stay silent." />
+                  </StackPanel>
+                </Grid>
+                <Grid Margin="42,12,0,0">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                  <Grid x:Name="RoomProgress" VerticalAlignment="Center" Margin="0,0,12,0" Height="4" Visibility="Collapsed">
+                    <Border CornerRadius="2" Background="{DynamicResource MeterTrack}" />
+                    <Border x:Name="RoomProgressFill" CornerRadius="2" Background="{DynamicResource Accent}" HorizontalAlignment="Left" Width="0" />
+                  </Grid>
+                  <Button x:Name="VerifyButton" Grid.Column="1" Style="{StaticResource QuietButton}" Margin="0,0,6,0" VerticalAlignment="Center"
+                          ToolTip="Measure again with the correction on, to see how well it works. Keeps your bands.">
+                    <TextBlock Text="Check" FontSize="12.5" />
+                  </Button>
+                  <Button x:Name="MeasureButton" Grid.Column="2" Style="{StaticResource SubtleButton}" ToolTip="Measures with the correction off and replaces the bands with new ones.">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE768;" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0" />
+                      <TextBlock x:Name="MeasureLabel" Text="Measure" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </Grid>
+                <TextBlock x:Name="RoomMessage" Margin="42,10,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextMuted}" Visibility="Collapsed" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+      </ui:Reveal>
+    </Grid>
+  </Border>
+  <!-- Settings page only: drag the top or bottom edge to make the panel taller or shorter. The top grip leaves
+       the back and close buttons alone. -->
+  <Border x:Name="GripTop" VerticalAlignment="Top" Height="7" Margin="50,-1,50,0" Background="Transparent" Cursor="SizeNS" Visibility="Collapsed" />
+  <Border x:Name="GripBottom" VerticalAlignment="Bottom" Height="7" Margin="14,0,14,-1" Background="Transparent" Cursor="SizeNS" Visibility="Collapsed" />
+  </Grid>
+</Window>

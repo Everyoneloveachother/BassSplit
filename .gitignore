@@ -1,0 +1,14 @@
+# Build output
+bin/
+obj/
+/app/
+*.user
+.vs/
+
+# Recordings, logs and dumps from measurements
+*.wav
+*.csv
+*.log
+
+# Local tool settings
+.claude/settings.local.json

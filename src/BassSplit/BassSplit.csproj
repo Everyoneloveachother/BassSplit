@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <!-- WinForms only for NotifyIcon, the hotkey message window and tray icon drawing. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>BassSplit</RootNamespace>
+    <AssemblyName>BassSplit</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\BassSplit.ico</ApplicationIcon>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Version>1.1.0</Version>
+    <Product>BassSplit</Product>
+    <!-- DPI awareness comes from app.manifest (WPF app; the WinForms analyzer does not apply). -->
+    <NoWarn>$(NoWarn);WFAC010</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Both UI stacks are referenced; keep their names out of the global namespace. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Using Include="System.IO" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Assets\BassSplit.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\BassSplit.Core\BassSplit.Core.csproj" />
+  </ItemGroup>
+</Project>

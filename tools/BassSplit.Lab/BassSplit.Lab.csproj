@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>BassSplit.Lab</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\BassSplit.Core\BassSplit.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup><PackageReference Include="System.Management" Version="8.0.0" /></ItemGroup>
+  <!-- Real measurements the room fit is checked against (selftest). -->
+  <ItemGroup><EmbeddedResource Include="TestData\*.json" LogicalName="%(Filename)%(Extension)" /></ItemGroup>
+</Project>
