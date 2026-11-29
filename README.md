@@ -1,8 +1,9 @@
 # BassSplit
 
 A Windows tray app that plays whatever is on your headphones through a second audio device as well, so a pair of
-speakers (or a subwoofer) can fill in the bass while you listen on headphones. The headphone signal is never touched:
-BassSplit only listens to it.
+speakers (or a subwoofer) can fill in the bass while you listen on headphones. The music's path to the headphones is
+never touched: BassSplit only listens to it. (With the optional Discord feature on, it plays Discord, and only Discord,
+into the headphones itself.)
 
 ```
 music / games ──> headphone DAC (Windows default output) ──> headphones

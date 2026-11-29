@@ -36,7 +36,7 @@ Specs, sources and conflicts between sources: `data/reference/gear.md`. When the
 - No admin rights at runtime. Settings live in `%APPDATA%\BassSplit\settings.json`; autostart uses HKCU Run.
 - Test on the real devices before calling anything done, and report measured speaker-path latency.
 - Ask the owner when a decision is theirs. They want minimal latency ("whatever it takes").
-- **The owner never reads these files** (they said so): they are for Claude. Tell them results and decisions in chat.
+- **These files are for Claude.** Tell the owner results and decisions in chat, never "see the docs".
 - Keep docs current in the place the table below names, short, one home per fact. **No backlog** anywhere: open items are
   either fixed or asked about, not carried forward.
 

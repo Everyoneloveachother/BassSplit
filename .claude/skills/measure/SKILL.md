@@ -5,7 +5,7 @@ description: Acoustic measurements with the owner's mic - room sweeps at the sea
 
 # Measuring at the owner's seat
 
-Audible tests: tell the owner first, and what to set up. Needs a quiet room (the furnace running wrecked a run).
+Audible tests: tell the owner first, and what to set up. Needs a quiet room (background noise wrecked a run).
 Mic: fifine AmpliGame AM8, rated 50 Hz-16 kHz, no calibration file. Windows mic access for desktop apps is on.
 
 Write down with **every** run: mic spot and height, pop filter on/off, receiver volume knob position, foams (old/new),
@@ -49,4 +49,4 @@ absolute: this mic may under-read the fundamental by ~20 dB.
 ## Where results go
 
 Recordings `data\measurements\room\`, engine logs `data\measurements\engine\`, index `data\README.md`, conclusions
-`data\LOG.md`. All local, git-ignored. Report to the owner in chat: they don't read these files.
+`data\LOG.md`. All local, git-ignored. Report to the owner in chat.

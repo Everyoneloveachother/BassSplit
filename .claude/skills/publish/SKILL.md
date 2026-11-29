@@ -39,5 +39,4 @@ Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ Comma
    latency, update `HANDOFF.md`. Commit or push only when the owner asks.
 
 Notes: building the **solution** writes to `bin\x64\Release\...` (solution platform x64), building the projects to
-`bin\Release\...`. Build the projects, so no stale second copy exists. `C:\Program Files\BassSplit` is writable by the
-owner's account (Modify ACE granted with their consent); no elevation needed.
+`bin\Release\...`. Build the projects, so no stale second copy exists.
