@@ -15,6 +15,7 @@ internal static class SelfTest
         ResamplerQuality();
         ParameterClicks();
         RoomTests.Run(Check);
+        RelayAlignTests.RunAll(Check);
         // Cold starts (no saved drift) at realistic offsets; the K7/Realtek pair measures about -10..-35 ppm.
         foreach (double ppm in new[] { 0.0, 120.0, -150.0 })
             DriftSimulation(ppm, jitterMs: 2.0, gap: true);

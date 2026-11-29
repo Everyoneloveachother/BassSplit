@@ -270,15 +270,15 @@ internal sealed class AppRelay : IDisposable
     }
 
     /// <summary>
-    /// One speaker pipeline's view of the relay: aligns once against that pipeline's loopback packets and
+    /// One speaker pipeline's view of the relay: aligns against that pipeline's loopback packets and
     /// subtracts the relay's samples from them. Runs on the loopback capture thread; allocation-free.
     /// </summary>
     internal sealed class Tap
     {
         private readonly AppRelay _r;
-        private long _k;
-        private int _kEpoch = -1;
-        private int _sinceCheck, _disagree;
+        private readonly RelayAligner _align = new();
+        private int _alignEpoch = -1;       // epoch the aligner's state belongs to
+        private volatile int _kEpoch = -1;  // epoch the confirmed offset belongs to
 
         public Tap(AppRelay r) => _r = r;
 
@@ -289,25 +289,26 @@ internal sealed class AppRelay : IDisposable
         public void Subtract(Span<float> stereo, int frames, long index, long qpc100ns)
         {
             int epoch = _r._epoch;
-            if (_kEpoch != epoch)
+            if (_alignEpoch != epoch) { _align.Reset(); _alignEpoch = epoch; _kEpoch = -1; }
+            if (_align.Due())
             {
-                if (!Estimate(frames, index, qpc100ns, out long k)) return;
-                _k = k; _kEpoch = epoch; _sinceCheck = 0; _disagree = 0;
-                _r.Stats.Log($"relay aligned: offset {k} frames");
-            }
-            else if (++_sinceCheck >= 300)
-            {
-                // Re-check every ~3 s; the offset should never move unless a stream glitched unseen.
-                _sinceCheck = 0;
-                if (Estimate(frames, index, qpc100ns, out long k2) && k2 != _k)
+                bool ok = _r._stream.TryGetClock(out double played, out long clockQpc);
+                long was = _align.K;
+                switch (_align.Update(index, frames, qpc100ns, ok ? played : 0, clockQpc, _r._rate))
                 {
-                    if (++_disagree >= 3) { _r.Stats.Log($"relay offset moved {_k} -> {k2}; realigned"); _k = k2; _disagree = 0; }
+                    case RelayAligner.Step.Aligned:
+                        _kEpoch = epoch;
+                        _r.Stats.Log($"relay aligned: offset {_align.K} frames");
+                        break;
+                    case RelayAligner.Step.Moved:
+                        _r.Stats.Log($"relay offset moved {was} -> {_align.K}; realigned");
+                        break;
                 }
-                else _disagree = 0;
             }
+            if (!_align.HasK) return;
 
             long w = Volatile.Read(ref _r._written);
-            long k0 = _k;
+            long k0 = _align.K;
             var hist = _r._hist;
             float gl = _r.LoopbackGainL, gr = _r.LoopbackGainR; // the device's software volume (1 = none)
             for (int i = 0; i < frames; i++)
@@ -321,18 +322,69 @@ internal sealed class AppRelay : IDisposable
         }
 
         /// <summary>The loopback capture saw a discontinuity: frames were lost, so the offset changed.</summary>
-        public void Invalidate() => _kEpoch = -1;
+        public void Invalidate() { _kEpoch = -1; _alignEpoch = -1; }
+    }
+}
 
-        private bool Estimate(int frames, long index, long qpc100ns, out long k)
+/// <summary>
+/// Finds the offset between loopback frame index and relay stream position, and keeps checking it. An offset only
+/// counts once several packets in a row agree on it (until then the relay stays silent). Packets whose timestamp is
+/// old are ignored: after the source was idle, the first loopback packets carry the time from before the silence
+/// (seen: 0.4-3 s old), and aligning on one subtracted Discord at the wrong moment for 9 s.
+/// Checked by the Lab's selftest.
+/// </summary>
+internal sealed class RelayAligner
+{
+    public enum Step { None, Aligned, Moved }
+
+    private const double MaxAgeSeconds = 0.1;   // normal: well under one packet period plus the wake-up delay
+    private const int ConfirmPackets = 6, MovePackets = 5, RecheckPackets = 300, FirstRecheckPackets = 30;
+
+    private bool _locked;
+    private int _agree, _untilCheck;
+    private long _candidate;
+
+    /// <summary>Loopback frame index minus relay stream position.</summary>
+    public long K { get; private set; }
+    /// <summary>There is an offset to subtract with (possibly not confirmed yet).</summary>
+    public bool HasK { get; private set; }
+
+    public void Reset() { _locked = false; HasK = false; _agree = 0; }
+
+    /// <summary>True when the next packet should be passed to <see cref="Update"/> (call once per packet).</summary>
+    public bool Due() => !_locked || _agree > 0 || --_untilCheck <= 0;
+
+    public Step Update(long index, int frames, long packetQpc, double playedFrames, long clockQpc, int rate)
+    {
+        bool ok = Estimate(index, frames, packetQpc, playedFrames, clockQpc, rate, out long k);
+        if (!_locked)
         {
-            k = 0;
-            if (qpc100ns <= 0 || frames <= 0) return false;
-            if (!_r._stream.TryGetClock(out double playedFrames, out long clockQpc) || playedFrames <= 0) return false;
-            double loopbackAtClock = index + (clockQpc - qpc100ns) * 1e-7 * _r._rate;
-            double estimate = loopbackAtClock - playedFrames;
-            long phase = ((index % frames) + frames) % frames;
-            k = phase + frames * (long)Math.Round((estimate - phase) / frames);
-            return true;
+            if (!ok) { HasK = false; _agree = 0; return Step.None; }
+            if (HasK && k == K) _agree++;
+            else { K = k; HasK = true; _agree = 1; }
+            if (_agree < ConfirmPackets) return Step.None;
+            _locked = true; _agree = 0; _untilCheck = FirstRecheckPackets;
+            return Step.Aligned;
         }
+        // Re-check every ~3 s; the offset should never move unless a stream glitched unseen.
+        _untilCheck = RecheckPackets;
+        if (!ok || k == K) { _agree = 0; return Step.None; }
+        if (_agree > 0 && k == _candidate) _agree++;
+        else { _candidate = k; _agree = 1; }
+        if (_agree < MovePackets) return Step.None;
+        K = k; _agree = 0;
+        return Step.Moved;
+    }
+
+    private static bool Estimate(long index, int frames, long packetQpc, double playedFrames, long clockQpc, int rate, out long k)
+    {
+        k = 0;
+        if (packetQpc <= 0 || frames <= 0 || playedFrames <= 0) return false;
+        double age = (clockQpc - packetQpc) * 1e-7;
+        if (Math.Abs(age) > MaxAgeSeconds) return false;
+        double estimate = index + age * rate - playedFrames;
+        long phase = ((index % frames) + frames) % frames;
+        k = phase + frames * (long)Math.Round((estimate - phase) / frames);
+        return true;
     }
 }

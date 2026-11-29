@@ -260,6 +260,8 @@ internal static class RoomFile
         Console.WriteLine($"delay {raw.DelayMs:F0} ms, SNR {c.SnrDb:F0} dB");
         for (int i = 0; i < c.Hz.Length; i += 4)
             Console.WriteLine($"  {c.Hz[i],6:F1} Hz  {c.Db[i],6:F1} dB  noise {raw.NoiseDb[i] - raw.Db[i] + c.Db[i],6:F1}  {(c.Valid[i] ? "" : "(low SNR)")}");
+        if (Devices.Opt(args, "--csv") is { } csv)
+            File.WriteAllLines(csv, c.Hz.Select((hz, i) => FormattableString.Invariant($"{hz:F2},{c.Db[i]:F2},{raw.NoiseDb[i] - raw.Db[i] + c.Db[i]:F2},{(c.Valid[i] ? 1 : 0)}")).Prepend("hz,db,noise_db,valid"));
         var (lo, hi) = RoomAnalysis.FitRange(mode, fc);
         var bands = RoomAnalysis.Suggest(c, lo, hi);
         Console.WriteLine($"fit {lo:F0}-{hi:F0} Hz: {string.Join(", ", bands)}; peak {RoomAnalysis.PeakAbove(c, lo, hi, null):+0.0;-0.0} -> {RoomAnalysis.PeakAbove(c, lo, hi, bands):+0.0;-0.0} dB");

@@ -44,7 +44,7 @@ The interesting parts, in `src/BassSplit.Core/Audio`:
 | `EngineLink.cs`, `EngineServer.cs` | the audio engine runs in its own process, so UI garbage collections can't interrupt it |
 
 `src/BassSplit` is the WPF tray app. `tools/BassSplit.Lab` is the test and measurement tool: offline self-tests, and
-on-device latency and acoustic measurements. `CLAUDE.md` holds the detailed design notes, including what was measured
+on-device latency and acoustic measurements. `.claude/rules` holds the detailed design notes, including what was measured
 and which approaches failed. The project was built with [Claude Code](https://claude.com/claude-code).
 
 ## Building

@@ -12,3 +12,6 @@ obj/
 
 # Local tool settings
 .claude/settings.local.json
+
+# Owner's local data: recordings, downloaded reference graphs, measurement log
+/data/

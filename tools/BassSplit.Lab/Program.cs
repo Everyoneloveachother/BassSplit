@@ -17,14 +17,12 @@ try
         "run" => RunEngine(args),
         "pathdelay" => Measure.PathDelay(args),
         "acoustic" => Measure.Acoustic(args),
-        "exclude" => Exclude.Compare(args),
-        "cancel" => Cancel.Run(args),
-        "relayprobe" => RelayProbe.Run(args),
         "plcycle" => PlCycle.Run(args),
         "relaytest" => RelayTest.Run(args),
         "relaylocal" => RelayLocal.Run(args),
         "playnoise" => RelayLocal.PlayNoise(args),
         "dumpanalyze" => DumpAnalyze.Run(args),
+        "meter" => Meter.Run(args),
         "roomfile" => RoomFile.Run(args),
         "roomdiff" => RoomDiff.Run(args),
         _ => Help(),
@@ -54,9 +52,17 @@ static int Help()
           acoustic <label> [--mic name] [--src name] [--count 10] [--toggle-mute | --alternate]
                                            play clicks into the source device, record the mic,
                                            report click->mic delay relative to the source mix point
-          exclude <exe> [--src name] [--seconds 8]
-                                           process loopback excluding <exe>'s tree vs endpoint loopback:
-                                           cadence, levels, timing (needs audio from another app)
+          app <command>                    send a command to the running app over its control pipe (status, events, report, ...)
+          sessions [name]                  which apps hold an output device
+          meter [seconds]                  speaker output vs Discord level of the running app (leak check, panel closed)
+          roomfile [wav] [--mode bass] [--fc 86] [--csv out.csv]
+                                           analyse a room recording (default: room-last.wav in %APPDATA%\BassSplit);
+                                           prints every 4th point, --csv writes all of them
+          roomdiff <a.wav> <b.wav>         response difference b - a
+          relaytest / relaylocal           Discord relay end to end / inside this process
+          playnoise <device> <seconds> <seed> [--level 0.001]
+          plcycle [n]                      start/stop a process loopback n times (must never fail)
+          dumpanalyze                      relay debug dump (app relaydump, BASSSPLIT_RELAY_DEBUG=1)
         """);
     return 1;
 }
